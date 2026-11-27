@@ -2,6 +2,10 @@
 # Comunic - definicoes compartilhadas pelos scripts de comunic/.
 # Uso: . "$(dirname "$0")/lib/comum.sh"   (de dentro de comunic/)
 
+# O cron do root roda com PATH=/usr/bin:/bin, sem /usr/sbin (onde ficam asterisk, etc.):
+# sem isto o vigia nao achava o asterisk e reaplicava tudo a cada 5 min (desde 13/11/2026).
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
+
 MB=/var/www/html/mbilling
 COM="${COM:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 REPO="$(cd "$COM/.." && pwd)"
