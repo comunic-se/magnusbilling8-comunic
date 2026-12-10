@@ -132,6 +132,7 @@ ou **INCOMPATÍVEL** (não aplicar). Alertas vão para o "E-mail de alertas téc
 | Documento | Conteúdo |
 |---|---|
 | [comunic/README.md](comunic/README.md) | guia completo: instalação, importação, recarga, atualização, testes, desfazer |
+| [comunic/docs/GUIA-TECNICO.md](comunic/docs/GUIA-TECNICO.md) | **guia técnico**: como foi pensado, como funciona e como validar cada parte pela linha de comando |
 | [comunic/docs/PRODUCAO-recarga-recorrente.md](comunic/docs/PRODUCAO-recarga-recorrente.md) | checklist e regras da recarga recorrente; o que o financeiro valida; como desfazer |
 | [comunic/docs/ROTEIRO-MAGALU.md](comunic/docs/ROTEIRO-MAGALU.md) | roteiro da migração MB7 → MB8 na Magalu |
 | [comunic/docs/VM-HyperV-teste.md](comunic/docs/VM-HyperV-teste.md) | VM de teste no Hyper-V com Mailpit |

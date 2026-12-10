@@ -17,6 +17,7 @@ e depois importar o banco da produção atual (MB7 ou MB8).
 | Traduções pt_BR das telas novas | `resources/locale` |
 
 Regras do cálculo: [docs/PRODUCAO-recarga-recorrente.md](docs/PRODUCAO-recarga-recorrente.md).
+Como foi pensado, como funciona e como validar cada parte no servidor: [docs/GUIA-TECNICO.md](docs/GUIA-TECNICO.md).
 
 ## Arquivos
 
