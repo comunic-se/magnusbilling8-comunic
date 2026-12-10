@@ -1,5 +1,7 @@
 # MagnusBilling 8 — customizações Comunic
 
+> Documentação oficial do MagnusBilling: <https://github.com/magnussolution/magnusbilling>
+
 Este repositório é o código-fonte do MagnusBilling 8 com as customizações da Comunic.
 Com ele dá para montar um servidor novo do zero (MB8 oficial + customizações, banco vazio)
 e depois importar o banco da produção atual (MB7 ou MB8).

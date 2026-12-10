@@ -1,191 +1,148 @@
 # MagnusBilling 8 — Comunic
 
+Código-fonte do **MagnusBilling 8** com as **customizações da Comunic**: tipo de plano,
+valor recorrente, Relatório de Recarga (Consumo por Plano), recarga mensal automática,
+proteções contra a atualização oficial e os scripts de instalação, migração e importação
+do MB7.
+
 > [!NOTE]
-> **Fork com customizações da Comunic** (tipo de plano, valor recorrente, Relatório de
-> Recarga / Consumo por Plano e recarga mensal automática). Instalação do zero, importação
-> do banco de produção e atualização: **[comunic/README.md](comunic/README.md)**.
->
-> ```bash
-> git clone git@github.com:comunic-se/magnusbilling8-comunic.git /opt/mb8-comunic
-> cd /opt/mb8-comunic && bash comunic/instalar.sh --fuso America/Sao_Paulo
-> ```
+> Esta documentação trata **somente do que a Comunic alterou e acrescentou**.
+> Para a documentação oficial do MagnusBilling (instalação, módulos, wiki, API, suporte),
+> use o repositório oficial: **<https://github.com/magnussolution/magnusbilling>**.
 
+**Base oficial:** MagnusBilling 8.0.0.16 · **Versão Comunic:** 1.3 + ajustes de nov/2026 (ver [CHANGELOG](CHANGELOG.md))
 
-Plataforma de código aberto de tarifação, roteamento e gestão para provedores de VoIP,
-call shops e serviços de telefonia.
+---
 
-O MagnusBilling 8 reúne um painel web de administração, um motor de tarifação e a
-integração com o Asterisk. As instalações novas usam **Asterisk 20** e **PJSIP**.
+## Sumário
 
-> [!IMPORTANT]
-> O MagnusBilling 8 deve ser instalado num servidor limpo e dedicado. A migração a
-> partir do MagnusBilling 7 é feita lado a lado, em outro servidor, e não como
-> atualização no mesmo servidor.
+- [O que foi customizado](#o-que-foi-customizado)
+- [Como a customização é aplicada](#como-a-customização-é-aplicada)
+- [Início rápido](#início-rápido)
+- [Scripts da Comunic](#scripts-da-comunic)
+- [Proteções contra a atualização oficial](#proteções-contra-a-atualização-oficial)
+- [Documentação detalhada](#documentação-detalhada)
+- [Licença e créditos](#licença-e-créditos)
 
-## O que o MagnusBilling oferece
+---
 
-- tarifação de clientes pré-pagos e pós-pagos;
-- tarifas, planos de tarifas, troncos, provedores e roteamento de chamadas;
-- contas SIP/PJSIP, DIDs, URAs, filas, callbacks e cartões telefônicos;
-- registros de chamadas (CDR), relatórios, faturas, recargas e vouchers;
-- campanhas, operação de call shop e administração de revendas;
-- integrações com pagamentos, mensagens e sistemas externos;
-- uma API web e processamento agendado em segundo plano.
+## O que foi customizado
 
-Os módulos disponíveis dependem da instalação, da configuração e das extensões
-licenciadas.
+| Funcionalidade | Onde aparece no painel |
+|---|---|
+| **Tipo de plano** (Plano de Minutos, de Franquia, Ilimitado) e **Valor recorrente** no cadastro do usuário. Cliente e revenda não veem nem alteram esses campos | Clientes > Usuários > aba Geral |
+| **Relatório de Recarga / Consumo por Plano**: cliente, tipo de plano, valor recorrente, saldo na recarga, recarga, valor a pagar, situação, totais e exportação CSV | Relatórios > Consumo por Plano (grupos de administrador) |
+| **Recarga mensal automática** (`RecurringCredit`): backup às 00:00 e recarga às 00:30 (Brasília) no dia configurado, com a marca `[RC-AAAAMM]` e e-mails ao financeiro. `RecurringCredit agora` faz a recarga na hora (teste ou recarga manual) | Faturamento > Recargas; e-mails |
+| **Configurações novas**: `finance_email`, `recurring_credit_groups` (padrão 3), `recurring_credit_day` (padrão 20), `comunic_alert_email` | Configurações > Configuração |
+| **Regras do 55 no dialplan** (`_ZZXXXXXXXX` e `_0ZZXXXXXXXX` no `[billing]`): conferidas e recolocadas automaticamente se uma atualização apagar | `extensions_magnus.conf` |
+| Traduções pt_BR das telas novas | `resources/locale` |
 
-## Plataformas suportadas
+Regras de cálculo da recarga: [comunic/docs/PRODUCAO-recarga-recorrente.md](comunic/docs/PRODUCAO-recarga-recorrente.md).
 
-O instalador reconhece hoje:
+## Como a customização é aplicada
 
-- Debian 11, 12 e 13;
-- Ubuntu LTS 22.04, 24.04 e 26.04.
+**Nenhum arquivo oficial do MagnusBilling é alterado.** Tudo o que é da Comunic fica em
+arquivos que não existem no pacote oficial, então a atualização oficial não os sobrescreve.
+As mudanças no cadastro de usuário e nas configurações entram pelo mecanismo **oficial** de
+overrides (`protected/config/overrides.php`).
 
-O ambiente inclui PHP, MariaDB, Apache, Asterisk 20, PJSIP, Fail2ban e a configuração
-do firewall do servidor. Recomenda-se fortemente uma máquina virtual ou um servidor
-dedicado recém-criado.
+| Arquivo | Função |
+|---|---|
+| `protected/config/overrides.php` | liga os overrides dos módulos `user` e `configuration` |
+| `protected/models/overrides/UserOR.php` | campos `plan_type` e `recurring_value` no cadastro do usuário |
+| `protected/models/overrides/ConfigurationOR.php` | validação das configurações novas |
+| `protected/models/PlanConsumption.php` | regra do relatório |
+| `protected/controllers/PlanConsumptionController.php` | tela e exportação CSV |
+| `protected/components/FinanceReportMailer.php` | e-mails com anexos (financeiro e alertas) |
+| `protected/commands/RecurringCreditCommand.php` | rotina `backup` / recarga / `agora` / `dryrun` |
+| `protected/commands/PlanConsumptionSetupCommand.php` | cria colunas, tabela `pkg_recurring_credit`, menu, configurações e cron (idempotente) |
+| `protected/commands/ComunicAlertCommand.php` | alertas técnicos por e-mail |
+| `custom/mb8-custom.js` | telas novas (carregado depois do `app.js`; não recompila o Sencha) |
+| `comunic/` | instalação, migração, importação, vigia, atualização com conferência e testes |
 
-## Instalação
+Lista exata do que vai para o servidor: [`comunic/MANIFEST`](comunic/MANIFEST).
 
-Conecte-se ao servidor novo como `root` e rode:
+Só 3 arquivos oficiais recebem um **acréscimo** (sem trocar nada): o `index.html` (uma linha
+`<script>` para o `custom/mb8-custom.js`) e as duas traduções pt_BR. O **vigia** refaz esses
+acréscimos sozinho se uma atualização oficial apagar.
 
-```bash
-curl -O https://raw.githubusercontent.com/magnussolution/magnusbilling/source/script/install.sh
-bash install.sh
-```
+## Início rápido
 
-O servidor pode reiniciar ao final da instalação. Abra `http://IP_DO_SERVIDOR` e entre
-com as credenciais iniciais mostradas pelo instalador. Uma instalação nova padrão
-começa com:
-
-```text
-Usuário: root
-Senha: magnus
-```
-
-Troque essa senha imediatamente e limite o acesso ao painel e ao SSH a redes
-confiáveis.
-
-Para os passos de validação e a solução de problemas, leia o
-[guia de instalação](wiki/en/get_started/quick_install.rst).
-
-## Migração a partir do MagnusBilling 7
-
-Não instale a versão 8 por cima de um servidor com a versão 7. Prepare um servidor
-novo suportado, faça backups verificados, migre o banco de dados e revise cada tronco
-e cada endpoint depois da conversão de `chan_sip` para PJSIP.
-
-Siga o
-[guia completo de migração do MagnusBilling 7 para o 8](wiki/en/get_started/migrate_from_mb7.rst)
-e leia o [ciclo de vida das versões](wiki/en/lifecycle.rst) antes de agendar a parada
-da produção.
-
-## Arquitetura
-
-```text
-Navegador / clientes da API
-        |
-Apache + PHP
-        |
-Aplicação web Yii 1 ------ MariaDB
-        |                     |
-        +---- AMI / AGI ------+
-                 |
-          Asterisk 20 / PJSIP
-                 |
-       operadoras e aparelhos SIP
-```
-
-A interface de administração é feita em Ext JS 6. O backend em PHP usa Yii 1, lê a
-conexão com o banco em `/etc/asterisk/res_config_mysql.conf` e se comunica com o
-Asterisk por AMI, AGI e arquivos de configuração gerados.
-
-Veja [ARCHITECTURE.md](ARCHITECTURE.md) para os limites entre os componentes e os
-principais pontos de entrada.
-
-## Mapa do repositório
-
-| Caminho | Finalidade |
-| --- | --- |
-| `app/`, `classic/`, `modern/` | aplicação Ext JS, telas e temas |
-| `protected/controllers/` | controllers HTTP e da API |
-| `protected/models/` | models Yii e persistência do domínio |
-| `protected/components/` | serviços de tarifação, telefonia, integrações e compartilhados |
-| `protected/commands/` | comandos de console agendados e administrativos |
-| `resources/asterisk/` | AGI e integração com o Asterisk |
-| `resources/locale/` | traduções da interface |
-| `script/` | instalador, esquema do banco, migração e configuração do sistema |
-| `protected/tests/` | suítes de testes em PHP |
-| `wiki/` | fonte da documentação do projeto e da wiki do GitHub |
-| `comunic/`, `custom/` | customizações da Comunic (ver [comunic/README.md](comunic/README.md)) |
-
-## Desenvolvimento
-
-É uma aplicação de nível de sistema: para funcionar por completo depende de Asterisk,
-MariaDB, Apache e da configuração do Linux. Use um ambiente de desenvolvimento
-isolado; nunca teste mudanças no instalador ou na telefonia num servidor de produção.
-
-A aplicação Ext JS é compilada com o Sencha Cmd 6.2:
+Servidor novo (Debian 11, 12 ou 13 mínimo), como root:
 
 ```bash
-sencha app build development
-sencha app build production
+apt update && apt install -y git
+git clone git@github.com:comunic-se/magnusbilling8-comunic.git /opt/mb8-comunic
+cd /opt/mb8-comunic
+bash comunic/instalar.sh --fuso America/Sao_Paulo   # mesmo fuso da produção atual
+reboot
 ```
 
-Os testes unitários em PHP usam PHPUnit. Com o PHPUnit disponível, rode uma suíte
-individual a partir da raiz do repositório, por exemplo:
+O servidor clona com uma **deploy key** somente leitura (como criar: [comunic/README.md](comunic/README.md#1-servidor-novo-instalação-limpa)).
+O `instalar.sh` roda o instalador oficial (30 a 60 min) e depois aplica as customizações.
+O painel abre com `root` / `magnus` e banco vazio — **troque a senha na hora**.
+
+> Não apague nem mova `/opt/mb8-comunic`: o vigia e a conferência semanal rodam de lá.
+
+Atualizar só a customização (novo commit neste repositório):
 
 ```bash
-phpunit protected/tests/unit/PjsipIpAuthenticationProbeTest.php
+cd /opt/mb8-comunic && git pull && bash comunic/aplicar.sh
 ```
 
-Os arquivos de teste em `protected/tests/` também incluem suítes de regressão
-executáveis e focadas. Rode os testes relacionados ao código que você alterar e
-descreva no pull request as verificações que dependem do ambiente.
+Passo a passo completo (importar banco, colocar a recarga em operação, atualizar o
+MagnusBilling, desfazer): **[comunic/README.md](comunic/README.md)**.
 
-A preparação do ambiente de quem contribui, os padrões e a lista de conferência do
-pull request estão em [CONTRIBUTING.md](CONTRIBUTING.md).
+## Scripts da Comunic
 
-## Documentação
+Todos em `comunic/`, rodados como root a partir de `/opt/mb8-comunic`.
 
-- [Definição do projeto e roadmap](PROJECT.md)
-- [Arquitetura](ARCHITECTURE.md)
-- [Wiki de usuários e administradores](wiki/en/index.rst)
-- [Novidades do MB8](wiki/en/whats_new_mb8.rst)
-- [Suporte](SUPPORT.md)
-- [Política de segurança](SECURITY.md)
-- [Histórico de mudanças](CHANGELOG.md)
-- [Customizações da Comunic](comunic/README.md)
+| Script | Para que serve |
+|---|---|
+| `instalar.sh` | servidor novo: instalador oficial + customizações |
+| `aplicar.sh` | copia os arquivos do `MANIFEST`, faz os acréscimos, instala cron/vigia (backup em `/root/mb8-custom-backup-DATA/`) |
+| `importar-banco.sh DUMP [--teste]` | importa o banco **inteiro** de um MB7/MB8 e converte para o MB8 |
+| `migrar-dados.sh` | migração **seletiva** do MB7 (clientes, SIP, DIDs, financeiro, tarifas e rotas Voxbeam/Algar/Datora/TIP/NVoip/Directcall). **Substitui** os dados — não usar com o MB8 já em produção |
+| `importar-novos.sh DUMP [--aplicar]` | traz do MB7 **só** clientes, contas SIP e DIDs criados depois da migração, sem mexer no que já existe no MB8 (opções `--desde`, `--excluir`, `--grupo "NOME=ID"`, `--zerar-saldo-novos`, `--sem-recargas`) |
+| `importar-planos.sh` | gera/importa o CSV de tipo de plano e valor recorrente dos clientes |
+| `gerar-pjsip.sh` | corrige troncos com nome repetido e gera a configuração PJSIP |
+| `conferir-producao.sh [--previa]` | checklist somente leitura antes do dia da recarga |
+| `saude.sh [--completo]` | confere se a customização está inteira no servidor |
+| `vigia.sh` | cron a cada 5 min: chama o `saude.sh`, reaplica e alerta por e-mail |
+| `compat.sh` | confere se um pacote oficial novo é compatível com a customização |
+| `atualizar-mb8.sh` | atualização oficial com conferência (`--verificar`, interativo ou `--auto`) |
+| `testes/` | cenários automáticos da recarga — **somente em VM**, alteram clientes e saldos |
 
-## Comunidade e suporte
+## Proteções contra a atualização oficial
 
-Use as [GitHub Issues](https://github.com/magnussolution/magnusbilling/issues) do
-projeto oficial para erros reproduzíveis e propostas de funcionalidades. Use os canais
-listados em [SUPPORT.md](SUPPORT.md) para dúvidas de instalação e configuração.
+| Proteção | Como funciona |
+|---|---|
+| Atualização automática oficial (01:30) **desligada** | o `aplicar.sh` comenta a linha `update.sh` no crontab |
+| **Vigia** a cada 5 min | refaz `index.html`, traduções, arquivos e regras do 55 se sumirem; manda e-mail |
+| **Conferência semanal** (segundas 07:10) | `atualizar-mb8.sh --verificar` baixa o pacote novo, roda o `compat.sh` e avisa. Não aplica |
+| **Atualização com conferência** | só aplica o pacote conferido; backup antes, teste completo depois |
+| Janela da recarga | não atualiza de 2 dias antes até 1 dia depois do dia da recarga |
 
-Siga o [Código de Conduta](CODE_OF_CONDUCT.md). Vulnerabilidades de segurança devem
-ser comunicadas em particular, como descrito em [SECURITY.md](SECURITY.md), e não numa
-issue pública.
+Veredito do `compat.sh`: **COMPATÍVEL** (pode aplicar), **REVISAR** (dependências mudaram)
+ou **INCOMPATÍVEL** (não aplicar). Alertas vão para o "E-mail de alertas técnicos"; log em
+`/var/log/mb8-comunic.log`.
 
-## Como contribuir
+## Documentação detalhada
 
-Contribuições são bem-vindas. Antes de abrir um pull request:
+| Documento | Conteúdo |
+|---|---|
+| [comunic/README.md](comunic/README.md) | guia completo: instalação, importação, recarga, atualização, testes, desfazer |
+| [comunic/docs/PRODUCAO-recarga-recorrente.md](comunic/docs/PRODUCAO-recarga-recorrente.md) | checklist e regras da recarga recorrente; o que o financeiro valida; como desfazer |
+| [comunic/docs/ROTEIRO-MAGALU.md](comunic/docs/ROTEIRO-MAGALU.md) | roteiro da migração MB7 → MB8 na Magalu |
+| [comunic/docs/VM-HyperV-teste.md](comunic/docs/VM-HyperV-teste.md) | VM de teste no Hyper-V com Mailpit |
+| [comunic/docs/AUDITORIA-2026-11.md](comunic/docs/AUDITORIA-2026-11.md) | auditoria de novembro de 2026: validações, correções e pendências |
+| [CHANGELOG.md](CHANGELOG.md) | histórico das versões Comunic |
 
-1. leia o [CONTRIBUTING.md](CONTRIBUTING.md);
-2. procure issues e pull requests já existentes;
-3. mantenha as mudanças focadas e inclua testes ou um procedimento de verificação;
-4. atualize a documentação quando o comportamento visível ao usuário mudar.
+**Documentação oficial do MagnusBilling:** <https://github.com/magnussolution/magnusbilling>
+(as pastas `wiki/` e `ia-docs/` deste repositório são a documentação oficial (traduzida para o português) que vem
+com o código-fonte e não descrevem as customizações).
 
-## Licença
+## Licença e créditos
 
-O MagnusBilling é distribuído sob a
-[GNU Lesser General Public License v3.0](LICENSE).
-
-## Mantenedor e agradecimentos
-
-O MagnusBilling foi criado por
-[Adilson Magnus](https://github.com/magnussolution) / MagnusSolution.
-Veja os
-[colaboradores](https://github.com/magnussolution/magnusbilling/contributors)
-do repositório para conhecer todos que ajudaram a melhorar o projeto.
+MagnusBilling é criado e mantido por [Adilson Magnus / MagnusSolution](https://github.com/magnussolution)
+e distribuído sob a [GNU LGPL v3.0](LICENSE). As customizações deste repositório seguem a mesma licença.

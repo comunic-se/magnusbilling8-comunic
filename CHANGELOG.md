@@ -1,9 +1,17 @@
-# Histórico de mudanças
+# Histórico de mudanças — customizações Comunic
 
-Este arquivo registra as mudanças relevantes, visíveis ao usuário, da linha de versões
-do MagnusBilling 8 e das customizações da Comunic. O projeto está em desenvolvimento
-ativo; as tags de versão e as instruções de migração do banco continuam sendo a
-referência oficial para a implantação.
+Versões das customizações da Comunic sobre o MagnusBilling 8.
+Para as mudanças do MagnusBilling oficial, veja <https://github.com/magnussolution/magnusbilling>.
+
+## Ajustes de novembro de 2026
+
+- Novo `comunic/importar-novos.sh`: traz do MB7 **só** clientes, contas SIP e DIDs criados depois da
+  migração, sem alterar nada que já existe no MB8 (saldo, plano, recargas `[RC-AAAAMM]`, CDRs,
+  configurações). Opções `--aplicar`, `--reusar`, `--desde`, `--excluir`, `--grupo "NOME=ID"`,
+  `--zerar-saldo-novos`, `--sem-recargas`. Com o MB8 em produção, use este e não o `migrar-dados.sh`.
+- Vigia: confere as regras do 55 até 3 vezes antes de alertar.
+- `comunic/lib/comum.sh`: PATH completo (no cron o vigia não achava o `asterisk`).
+- `RecurringCredit agora` mostra o andamento na tela.
 
 ## Comunic 1.3 (2026-11-13) — auditoria
 
@@ -96,24 +104,3 @@ Customizações Comunic integradas ao código-fonte (antes distribuídas como pa
 - `comunic/instalar.sh` (servidor novo), `comunic/importar-banco.sh` (dump MB7/MB8),
   `comunic/aplicar.sh`, `comunic/atualizar-mb8.sh` (atualização manual; a automática
   das 01:30 fica desligada), testes em `comunic/testes/`.
-
-## Não lançado (oficial)
-
-### Documentação
-
-- Reescritas a apresentação do repositório e as orientações de instalação, migração,
-  desenvolvimento, arquitetura, suporte, segurança e contribuição.
-- Acrescentados a missão do projeto, o escopo, as prioridades de engenharia e o roadmap.
-- Corrigida a descrição da licença do repositório para LGPL-3.0.
-
-## MagnusBilling 8
-
-### Mudanças
-
-- A base de telefonia suportada passou a ser o Asterisk 20.
-- O `chan_sip` foi substituído pelo PJSIP nas instalações novas.
-- Acrescentado um caminho de migração lado a lado do MagnusBilling 7 para o 8.
-
-Para o comportamento detalhado da versão 8, veja
-[Novidades do MB8](wiki/en/whats_new_mb8.rst). Para as mudanças específicas do banco,
-revise o comando de atualização e as orientações de migração antes de implantar.
