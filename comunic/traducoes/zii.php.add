@@ -5,6 +5,8 @@
     'Unlimited' => 'Ilimitado',
     'Franchise' => 'Franquia',
     'Minutes' => 'Minutos',
+    'Pay per use' => 'Consumo',
+    'Consumption plan requires Post-paid and a credit limit greater than zero' => 'Plano de Consumo exige tipo de pagamento Pós-pago e limite de crédito maior que zero',
     'Consumption per Plan' => 'Consumo por Plano',
     'Consumption' => 'Consumo',
     'Difference' => 'Diferença',

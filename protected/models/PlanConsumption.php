@@ -12,8 +12,12 @@
  *   recarga        = saldo >= 0: max(0, recorrente - saldo)   (saldo acima do recorrente: 0)
  *                    saldo <  0: recorrente + |saldo|
  *                    (as duas formas = max(0, recorrente - saldo))
- *   valor a pagar  = Plano de Minutos / Franquia: quanto o saldo ficou negativo (0 se positivo).
+ *   valor a pagar  = Plano de Minutos / Franquia / Consumo: quanto o saldo ficou negativo (0 se positivo).
  *                    Ilimitado: sempre 0.
+ *
+ *   Plano de Consumo: valor recorrente SEMPRE 0. Tudo o que o cliente consome deixa o saldo
+ *   negativo (exige Pos-pago com limite de credito) e no dia da rotina a recarga devolve o
+ *   saldo a zero: recarga = |saldo| (saldo positivo ou zero: recarga 0, so registra).
  *   O valor recorrente e cobrado a parte todo mes; aparece so para explicar o calculo.
  *
  * Valores exatos: o saldo tem 4 casas no banco; a recarga usa o valor exato (o saldo volta
@@ -28,9 +32,13 @@ class PlanConsumption extends Model
 {
     protected $_module = 'planconsumption';
 
-    const TYPE_UNLIMITED = 'unlimited';
-    const TYPE_FRANCHISE = 'franchise';
-    const TYPE_MINUTES   = 'minutes';
+    const TYPE_UNLIMITED   = 'unlimited';
+    const TYPE_FRANCHISE   = 'franchise';
+    const TYPE_MINUTES     = 'minutes';
+    const TYPE_CONSUMPTION = 'consumption';
+
+    /** Lista SQL dos tipos de plano (valores fixos, sem entrada do usuario). */
+    const SQL_TYPES = "'unlimited','franchise','minutes','consumption'";
 
     const ROUTINE_HEADER = ['Cliente', 'tipo de plano', 'valor recorrente', 'saldo', 'recarga', 'valor a pagar'];
 
@@ -57,10 +65,21 @@ class PlanConsumption extends Model
     public static function planTypes()
     {
         return [
-            self::TYPE_FRANCHISE => 'Plano de Franquia',
-            self::TYPE_MINUTES   => 'Plano de Minutos',
-            self::TYPE_UNLIMITED => 'Plano Ilimitado',
+            self::TYPE_FRANCHISE   => 'Plano de Franquia',
+            self::TYPE_MINUTES     => 'Plano de Minutos',
+            self::TYPE_CONSUMPTION => 'Plano de Consumo',
+            self::TYPE_UNLIMITED   => 'Plano Ilimitado',
         ];
+    }
+
+    /**
+     * Entra na recarga do mes? Ativo e (valor recorrente > 0 ou Plano de Consumo).
+     * Plano de Consumo tem recorrente 0: a recarga so zera o saldo negativo.
+     */
+    public static function isEligible($planType, $active, $recurring)
+    {
+        return (int) $active === 1
+            && ($planType === self::TYPE_CONSUMPTION || (float) $recurring > 0);
     }
 
     /** Dia configurado da rotina (1 a 28, padrao 20). */
@@ -133,7 +152,7 @@ class PlanConsumption extends Model
         }
 
         $params = [];
-        $where  = "u.plan_type IN ('unlimited','franchise','minutes') AND u.id_group IN (" . implode(',', $groups) . ')';
+        $where  = 'u.plan_type IN (' . self::SQL_TYPES . ') AND u.id_group IN (' . implode(',', $groups) . ')';
 
         if ($planType !== '') {
             $where .= ' AND u.plan_type = :plan_type';
@@ -194,7 +213,7 @@ class PlanConsumption extends Model
                 $status  = 'done';
             } elseif ($live) {
                 $balance  = $u['credit'];
-                $eligible = (int) $u['active'] === 1 && (float) $rec > 0;
+                $eligible = self::isEligible($plan, $u['active'], $rec);
                 $refill   = $eligible ? self::refillAmount($rec, $balance) : 0;
                 $status   = $eligible ? 'planned' : 'skipped';
             } else {
@@ -215,7 +234,7 @@ class PlanConsumption extends Model
             ] + self::computeRow($plan, $rec, $balance, $refill);
         }
 
-        $order = [self::TYPE_FRANCHISE => 1, self::TYPE_MINUTES => 2, self::TYPE_UNLIMITED => 3];
+        $order = [self::TYPE_FRANCHISE => 1, self::TYPE_MINUTES => 2, self::TYPE_CONSUMPTION => 3, self::TYPE_UNLIMITED => 4];
         uasort($rows, function ($a, $b) use ($order) {
             $pa = isset($order[$a['plan_type']]) ? $order[$a['plan_type']] : 9;
             $pb = isset($order[$b['plan_type']]) ? $order[$b['plan_type']] : 9;

@@ -45,7 +45,8 @@
             ['', t('Not defined')],
             ['unlimited', t('Unlimited')],
             ['franchise', t('Franchise')],
-            ['minutes', t('Minutes')]
+            ['minutes', t('Minutes')],
+            ['consumption', t('Pay per use')]
         ];
     }
 
@@ -55,7 +56,8 @@
             var labels = {
                 unlimited: t('Unlimited'),
                 franchise: t('Franchise'),
-                minutes: t('Minutes')
+                minutes: t('Minutes'),
+                consumption: t('Pay per use')
             };
             return labels[value] || '';
         };
@@ -107,7 +109,22 @@
                             allowBlank: true,
                             value: '',
                             store: planTypeStore(),
-                            hidden: !App.user.isAdmin
+                            hidden: !App.user.isAdmin,
+                            listeners: {
+                                // Plano de Consumo: valor recorrente sempre 0 (a recarga so zera o saldo negativo)
+                                change: function (combo, value) {
+                                    var rv = combo.up('form') && combo.up('form').down('[name=recurring_value]');
+                                    if (!rv) {
+                                        return;
+                                    }
+                                    if (value === 'consumption') {
+                                        rv.setValue(0);
+                                        rv.setReadOnly(true);
+                                    } else {
+                                        rv.setReadOnly(false);
+                                    }
+                                }
+                            }
                         }, {
                             xtype: 'moneyfield',
                             name: 'recurring_value',
@@ -423,6 +440,7 @@
                             ['', t('All')],
                             ['franchise', t('Franchise')],
                             ['minutes', t('Minutes')],
+                            ['consumption', t('Pay per use')],
                             ['unlimited', t('Unlimited')]
                         ],
                         listeners: {

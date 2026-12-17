@@ -65,17 +65,23 @@ IN=$(echo "${GRUPOS:-3}" | tr ';' ',' | tr -d ' ')
 mariadb mbilling -t -e "
 SELECT COALESCE(plan_type, '(sem plano)') AS plano,
        SUM(active=1) AS ativos, SUM(active<>1) AS nao_ativos,
-       SUM(active=1 AND recurring_value>0) AS vao_recarregar,
-       SUM(active=1 AND COALESCE(recurring_value,0)=0 AND plan_type IS NOT NULL) AS ativos_recorrente_zero,
-       ROUND(SUM(IF(active=1 AND recurring_value>0, GREATEST(0, recurring_value-credit), 0)),2) AS recarga_prevista_hoje
+       SUM(active=1 AND (recurring_value>0 OR plan_type='consumption')) AS vao_recarregar,
+       SUM(active=1 AND COALESCE(recurring_value,0)=0 AND plan_type IS NOT NULL AND plan_type<>'consumption') AS ativos_recorrente_zero,
+       ROUND(SUM(IF(active=1 AND (recurring_value>0 OR plan_type='consumption'), GREATEST(0, recurring_value-credit), 0)),2) AS recarga_prevista_hoje
 FROM pkg_user WHERE id_group IN ($IN) GROUP BY plan_type ORDER BY plan_type IS NULL, plan_type;" 2>/dev/null
-SEM=$(q "SELECT COUNT(*) FROM pkg_user WHERE id_group IN ($IN) AND active=1 AND (plan_type IS NULL OR recurring_value<=0)")
+SEM=$(q "SELECT COUNT(*) FROM pkg_user WHERE id_group IN ($IN) AND active=1 AND (plan_type IS NULL OR (recurring_value<=0 AND plan_type<>'consumption'))")
 if [ "${SEM:-0}" -gt 0 ]; then
     aviso "$SEM cliente(s) ativo(s) sem tipo de plano ou com valor recorrente 0 (NAO serao recarregados). Primeiros 20:"
     q "SELECT CONCAT('          ', username, '  ', TRIM(CONCAT(firstname,' ',lastname)), '  plano=', COALESCE(plan_type,'-'), '  recorrente=', recurring_value)
-       FROM pkg_user WHERE id_group IN ($IN) AND active=1 AND (plan_type IS NULL OR recurring_value<=0) ORDER BY username LIMIT 20"
+       FROM pkg_user WHERE id_group IN ($IN) AND active=1 AND (plan_type IS NULL OR (recurring_value<=0 AND plan_type<>'consumption')) ORDER BY username LIMIT 20"
 else
-    ok "todos os clientes ativos tem plano e valor recorrente"
+    ok "todos os clientes ativos tem plano e valor recorrente (ou Plano de Consumo)"
+fi
+CSP=$(q "SELECT COUNT(*) FROM pkg_user WHERE id_group IN ($IN) AND active=1 AND plan_type='consumption' AND (typepaid<>1 OR creditlimit<=0)")
+if [ "${CSP:-0}" -gt 0 ]; then
+    aviso "$CSP cliente(s) com Plano de Consumo sem Pos-pago/limite de credito (o saldo nao fica negativo):"
+    q "SELECT CONCAT('          ', username, '  tipo_pag=', typepaid, '  limite=', creditlimit) FROM pkg_user
+          WHERE id_group IN ($IN) AND active=1 AND plan_type='consumption' AND (typepaid<>1 OR creditlimit<=0) ORDER BY username LIMIT 20"
 fi
 
 echo "== Recargas do mes $(date +%m/%Y)"

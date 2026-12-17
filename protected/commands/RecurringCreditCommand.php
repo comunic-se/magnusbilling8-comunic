@@ -16,6 +16,9 @@
  *          Para cada usuario ATIVO dos grupos configurados (padrao: grupo Cliente),
  *          com tipo de plano e valor recorrente > 0, COMPLETA o saldo ate o valor
  *          recorrente e registra em Faturamento > Recargas.
+ *          Plano de Consumo (recorrente sempre 0): recarrega so o que ficou negativo,
+ *          ate o saldo voltar a zero:
+ *            saldo -87,35 / consumo -> recarga 87,35 -> saldo 0,00
  *            saldo 30,00 / recorrente 49,90    -> recarga 19,90  -> saldo 49,90
  *            saldo 120,00 / recorrente 100,00  -> recarga 0,00 (so registra)
  *            saldo -150,45 / recorrente 100,00 -> recarga 250,45 -> saldo 100,00
@@ -205,7 +208,8 @@ class RecurringCreditCommand extends ConsoleCommand
             . '</ul>'
             . '<p><b>saldo</b> = saldo do cliente no momento da recarga (o mês começa com o valor recorrente e as ligações vão descontando). '
             . '<b>recarga</b> = valor para o saldo voltar ao valor recorrente (saldo negativo: recorrente + saldo devedor; saldo igual ou acima do recorrente: 0). '
-            . '<b>valor a pagar</b> = quanto o saldo ficou negativo (Plano de Minutos e Franquia; Ilimitado não paga). '
+            . '<b>valor a pagar</b> = quanto o saldo ficou negativo (Plano de Minutos, Franquia e Consumo; Ilimitado não paga). '
+            . '<b>Plano de Consumo</b>: valor recorrente 0; a recarga só zera o saldo negativo (recarga = valor a pagar). '
             . 'O valor recorrente já é cobrado todo mês e aparece só para explicar o cálculo.</p>',
             $attachments
         );
@@ -219,15 +223,14 @@ class RecurringCreditCommand extends ConsoleCommand
                     (SELECT COUNT(*) FROM pkg_refill r WHERE r.id_user = u.id AND r.description LIKE :marker) AS done
              FROM pkg_user u
              WHERE u.id_group IN ($inGroups)
-               AND u.plan_type IN ('unlimited','franchise','minutes')
-             ORDER BY FIELD(u.plan_type, 'franchise', 'minutes', 'unlimited'), u.username"
+               AND u.plan_type IN (" . PlanConsumption::SQL_TYPES . ")
+             ORDER BY FIELD(u.plan_type, 'franchise', 'minutes', 'consumption', 'unlimited'), u.username"
         )->queryAll(true, [':marker' => '%' . $marker . '%']);
 
         $rows    = [];
         $pending = [];
         foreach ($users as $user) {
-            $eligible = (int) $user['active'] === 1
-                && (float) $user['recurring_value'] > 0
+            $eligible = PlanConsumption::isEligible($user['plan_type'], $user['active'], $user['recurring_value'])
                 && (int) $user['done'] === 0;
             $id = (int) $user['id'];
             $rows[$id] = [

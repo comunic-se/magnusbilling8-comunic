@@ -9,7 +9,7 @@
  *
  * Somente leitura. Parametros aceitos (GET):
  *   month      YYYY-MM  (padrao: mes atual)
- *   plan_type  unlimited | franchise | minutes | vazio (todos)
+ *   plan_type  unlimited | franchise | minutes | consumption | vazio (todos)
  *   username   filtro parcial por usuario ou nome
  *
  * Os filtros genericos da grade (?filter=) NAO sao usados aqui de proposito:

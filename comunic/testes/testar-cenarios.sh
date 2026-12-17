@@ -109,6 +109,8 @@ tst_07;TG;'minutes';100;10;3
 tst_08;TG;NULL;500;5;1
 tst_09;TG;'franchise';0;5;1
 tst_10;3;'franchise';100;0;1
+tst_11;TG;'consumption';0;0;1
+tst_12;TG;'consumption';0;0;1
 EOF
 
 id_de() { q "SELECT id FROM pkg_user WHERE username='$1'"; }
@@ -136,6 +138,8 @@ tst_07;10
 tst_08;5
 tst_09;5
 tst_10;0
+tst_11;-87.35
+tst_12;5
 EOF
 
 echo
@@ -176,8 +180,12 @@ ok "tst_08 sem plano: sem lancamento"           "sem"    "$(refill_de tst_08 $A)
 ok "tst_09 recorrente zero: sem lancamento"     "sem"    "$(refill_de tst_09 $A)"
 ok "tst_10 outro grupo: sem lancamento"         "sem"    "$(refill_de tst_10 $A)"
 ok "tst_10 outro grupo: saldo intacto (0,00)"   "0.00"   "$(saldo tst_10)"
-ok "total de lancamentos do mes = 5"            "5"      "$(refills $A)"
-ok "5 fotos gravadas (saldo antes da recarga)"   "5"      "$(fotos $A)"
+ok "tst_11 consumo saldo -87,35: recarga 87,35"  "87.35"  "$(refill_de tst_11 $A)"
+ok "tst_11 consumo: saldo final zerado (0,00)"   "0.00"   "$(saldo tst_11)"
+ok "tst_12 consumo saldo positivo: recarga 0,00" "0.00"   "$(refill_de tst_12 $A)"
+ok "tst_12 consumo: saldo positivo permanece 5,00" "5.00" "$(saldo tst_12)"
+ok "total de lancamentos do mes = 7"            "7"      "$(refills $A)"
+ok "7 fotos gravadas (saldo antes da recarga)"   "7"      "$(fotos $A)"
 echo "   -- Relatorio_de_Recarga (1 Cliente 2 tipo 3 recorrente 4 saldo na recarga 5 recarga 6 valor a pagar)"
 C1="Cliente tst_01"; C2="Cliente tst_02"; C3="Cliente tst_03"
 ok "cabecalho no formato do financeiro" "Cliente;tipo de plano;valor recorrente;saldo;recarga;valor a pagar" \
@@ -191,13 +199,14 @@ ok "tst_05 saldo acima: saldo 480, recarga 0"     "480,00;0,00;0,00" "$(csv "$FR
 ok "tst_06 inativo aparece com recarga 0,00"     "10,00;0,00" "$(csv "$FR" "Cliente tst_06" 4);$(csv "$FR" "Cliente tst_06" 5)"
 ok "tst_08 sem plano NAO aparece"                ""       "$(csv "$FR" "Cliente tst_08" 1)"
 ok "tst_10 outro grupo NAO aparece"              ""       "$(csv "$FR" "Cliente tst_10" 1)"
+ok "tst_11 linha completa (Consumo, saldo -87,35)" "Cliente tst_11;Plano de Consumo;0,00;-87,35;87,35;87,35" "$(grep "^Cliente tst_11;" "$FR" | tr -d '\r')"
 ok "e-mail da rotina com 2 anexos" "1:2" "$(emails "Relatório da recarga recorrente $LA")"
 ok "e-mail da rotina sem aviso de backup ausente" "0" "$(corpo_contem "Relatório da recarga recorrente $LA" "não foi encontrado")"
 
 echo
 echo "== Cenario 4: rodar a recarga de novo no mesmo mes - nao pode duplicar"
 rodar "$M0-20 00:45:00"; rodar "$M0-21 00:30:00"
-ok "continua com 5 lancamentos" "5" "$(refills $A)"
+ok "continua com 7 lancamentos" "7" "$(refills $A)"
 ok "tst_01 continua com 100,00" "100.00" "$(saldo tst_01)"
 ok "nenhum e-mail de rotina a mais" "1:2" "$(emails "Relatório da recarga recorrente $LA")"
 
@@ -212,6 +221,7 @@ echo
 echo "== Cenario 6: mes seguinte SEM o backup das 00:00 (backup gerado na hora)"
 q "UPDATE pkg_user SET credit = credit - 40 WHERE username='tst_02'"
 q "UPDATE pkg_user SET credit = credit - 350 WHERE username='tst_01'"   # usou 350 com recorrente 100
+q "UPDATE pkg_user SET credit = credit - 20 WHERE username='tst_11'"    # consumo: usou 20 no mes B
 rodar "$M1-20 00:30:10"
 ok "backup gerado antes da recarga" "1" "$(ls "$DIR"/backup_saldo_antes_recarga_${B}_*.csv 2>/dev/null | wc -l)"
 ok "e-mail avisa que o backup das 00:00 nao existia" "1" "$(corpo_contem "Relatório da recarga recorrente $LB" "não foi encontrado")"
@@ -220,6 +230,8 @@ ok "tst_02 mes B: saldo 160,00 e recarga 40,00" "160,00;40,00" "$(csv "$FR2" "Cl
 ok "tst_01 mes B: comecou com 100, usou 350 -> saldo -250, recarga 350, paga 250" "-250,00;350,00;250,00" "$(csv "$FR2" "Cliente tst_01" 4);$(csv "$FR2" "Cliente tst_01" 5);$(csv "$FR2" "Cliente tst_01" 6)"
 ok "mes A continua com a foto original (tst_01 saldo -50)" "-50.0000" "$(q "SELECT f.credit_before FROM pkg_recurring_credit f JOIN pkg_user u ON u.id=f.id_user WHERE u.username='tst_01' AND f.month='$A'")"
 ok "tst_02 recarga do mes B = 40,00" "40.00" "$(refill_de tst_02 $B)"
+ok "tst_11 consumo mes B: saldo -20, recarga 20, paga 20" "-20,00;20,00;20,00" "$(csv "$FR2" "Cliente tst_11" 4);$(csv "$FR2" "Cliente tst_11" 5);$(csv "$FR2" "Cliente tst_11" 6)"
+ok "tst_11 consumo mes B: saldo final 0,00" "0.00" "$(saldo tst_11)"
 
 echo
 echo "== Cenario 7: falha ao gravar o backup - NENHUMA recarga pode acontecer"

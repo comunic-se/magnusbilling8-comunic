@@ -11,7 +11,9 @@
 #   usuario;nome;tipo de plano;valor recorrente;origem do valor
 #   joao123;Joao da Silva;Plano de Minutos;49,90;Ajuste de Saldo 21/09/2026: saldo -9,74 + ajuste 59,64
 # tipo de plano: Minutos | Plano de Minutos | Franquia | Plano de Franquia | Ilimitado |
-#                Plano Ilimitado | (vazio = sem plano, nao recebe a recarga)
+#                Plano Ilimitado | Consumo | Plano de Consumo | (vazio = sem plano, nao recebe a recarga)
+# Consumo: valor recorrente sempre 0 (vazio ou 0); no dia 20 a recarga so zera o saldo negativo.
+#          O cliente precisa ser Pos-pago com limite de credito > 0 (a previa avisa).
 # As colunas "nome" e "origem do valor" sao so para conferencia; nao sao gravadas.
 # No --modelo, o valor recorrente vem sugerido: saldo anterior + ultimo "Ajuste de Saldo" manual.
 #
@@ -33,7 +35,7 @@ if [ "${1:-}" = "--modelo" ]; then
                         FROM pkg_refill r WHERE r.id_user = u.id AND r.description LIKE 'Ajuste de Saldo%'
                           AND r.date >= NOW() - INTERVAL 60 DAY ORDER BY r.date DESC, r.id DESC LIMIT 1), '')
        FROM pkg_user u WHERE u.id_group IN ($IN) ORDER BY u.username" | php -r '
-        $l = ["minutes" => "Plano de Minutos", "franchise" => "Plano de Franquia", "unlimited" => "Plano Ilimitado"];
+        $l = ["minutes" => "Plano de Minutos", "franchise" => "Plano de Franquia", "unlimited" => "Plano Ilimitado", "consumption" => "Plano de Consumo"];
         $b = function ($v) { return base64_decode(str_replace("\\n", "", $v)); };
         $q = function ($v) { return strpbrk($v, ";\"") !== false ? "\"" . str_replace("\"", "\"\"", $v) . "\"" : $v; };
         $m = function ($v) { return number_format((float) $v, 2, ",", ""); };
@@ -61,13 +63,14 @@ fi
 ARQ="${1:-}"; APLICAR=0; [ "${2:-}" = "--aplicar" ] && APLICAR=1
 [ -n "$ARQ" ] && [ -f "$ARQ" ] || { sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
-q "SELECT username, id, COALESCE(plan_type,''), recurring_value FROM pkg_user WHERE id_group IN ($IN)" > /tmp/planos_atual.tsv
+q "SELECT username, id, COALESCE(plan_type,''), recurring_value, typepaid, creditlimit FROM pkg_user WHERE id_group IN ($IN)" > /tmp/planos_atual.tsv
 SQL=/tmp/importar-planos.sql
 php -r '
 list(, $arq, $sqlFile) = $argv;
 $tipos = ["minutos" => "minutes", "plano de minutos" => "minutes", "franquia" => "franchise", "plano de franquia" => "franchise",
-          "ilimitado" => "unlimited", "plano ilimitado" => "unlimited", "" => ""];
-$nomes = ["minutes" => "Minutos", "franchise" => "Franquia", "unlimited" => "Ilimitado", "" => "(sem plano)"];
+          "ilimitado" => "unlimited", "plano ilimitado" => "unlimited", "consumo" => "consumption", "plano de consumo" => "consumption", "" => ""];
+$nomes = ["minutes" => "Minutos", "franchise" => "Franquia", "unlimited" => "Ilimitado", "consumption" => "Consumo", "" => "(sem plano)"];
+$semPos = [];
 $atual = [];
 foreach (file("/tmp/planos_atual.tsv") as $r) { $c = explode("\t", rtrim($r, "\n")); $atual[mb_strtolower($c[0])] = $c; }
 
@@ -94,8 +97,10 @@ foreach ($linhas as $i => $l) {
     if (! is_numeric($v) || (float) $v < 0 || (float) $v > 999999) { $erros[] = "linha $n ($u): valor recorrente \"$valTxt\" invalido"; continue; }
     $tipo = $tipos[$tipoTxt]; $valor = round((float) $v, 2);
     if ($tipo === "") $semPlano[] = $u;
-    if ($tipo !== "" && $valor <= 0) { $erros[] = "linha $n ($u): tem plano mas valor recorrente 0 (nao seria recarregado)"; continue; }
-    list(, $id, $tAnt, $vAnt) = $atual[mb_strtolower($u)];
+    if ($tipo === "consumption" && $valor > 0) { $erros[] = "linha $n ($u): Plano de Consumo tem valor recorrente 0 (deixe vazio ou 0)"; continue; }
+    if ($tipo !== "" && $tipo !== "consumption" && $valor <= 0) { $erros[] = "linha $n ($u): tem plano mas valor recorrente 0 (nao seria recarregado; se for cobranca por consumo, use Consumo)"; continue; }
+    list(, $id, $tAnt, $vAnt, $tp, $lim) = $atual[mb_strtolower($u)];
+    if ($tipo === "consumption" && ((int) $tp !== 1 || (float) $lim <= 0)) $semPos[] = $u;
     if ($tAnt === $tipo && round((float) $vAnt, 2) == $valor) { $iguais++; continue; }
     $mudancas[] = sprintf("   %-22s %-12s %12s  ->  %-12s %12s", $u, $nomes[$tAnt], number_format((float) $vAnt, 2, ",", "."), $nomes[$tipo], number_format($valor, 2, ",", "."));
     $sql .= sprintf("UPDATE pkg_user SET plan_type = %s, recurring_value = %.2f WHERE id = %d;\n", $tipo === "" ? "NULL" : "\x27$tipo\x27", $valor, (int) $id);
@@ -105,6 +110,7 @@ echo "== Previa\n";
 echo "   " . count($vistos) . " cliente(s) na planilha; " . count($mudancas) . " vao mudar; $iguais ja estao iguais\n";
 if ($mudancas) { echo "   usuario                atual                          novo\n" . implode("\n", array_slice($mudancas, 0, 300)) . "\n"; }
 if ($semPlano) echo "   ATENCAO: " . count($semPlano) . " cliente(s) SEM tipo de plano na planilha (NAO serao recarregados): " . implode(", ", array_slice($semPlano, 0, 15)) . (count($semPlano) > 15 ? ", ..." : "") . "\n";
+if ($semPos) echo "   ATENCAO: " . count($semPos) . " cliente(s) com Plano de Consumo NAO sao Pos-pago com limite de credito > 0 (o saldo nao fica negativo; ajuste no cadastro): " . implode(", ", array_slice($semPos, 0, 15)) . (count($semPos) > 15 ? ", ..." : "") . "\n";
 if ($semLinha) echo "   " . count($semLinha) . " cliente(s) dos grupos da recarga NAO estao na planilha (ficam como estao)\n";
 if ($erros) { echo "\n== " . count($erros) . " ERRO(S) - corrija a planilha; nada sera gravado\n   " . implode("\n   ", $erros) . "\n"; exit(2); }
 file_put_contents($sqlFile, "START TRANSACTION;\n" . $sql . "COMMIT;\n");

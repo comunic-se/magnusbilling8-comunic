@@ -162,7 +162,11 @@ dependemos mudaram desde a última versão validada) ou `1` (incompatível).
 ### Como funciona
 
 - `PlanConsumptionSetup` cria em `pkg_user`:
-  - `plan_type VARCHAR(20) NULL` → `minutes` | `franchise` | `unlimited` | `NULL` (sem plano)
+  - `plan_type VARCHAR(20) NULL` → `minutes` | `franchise` | `unlimited` | `consumption` | `NULL` (sem plano)
+  - **Plano de Consumo** (`consumption`, desde 17/12/2026): valor recorrente sempre 0 (o `UserOR`
+    grava 0). O cliente consome em saldo negativo — exige Pós-pago (`typepaid=1`) com
+    `creditlimit > 0`, senão o AGI bloqueia no saldo 0. No dia 20 a rotina recarrega `|saldo|`
+    (saldo volta a 0); saldo ≥ 0 → recarga 0 (só registra). Valor a pagar = `|saldo|`.
   - `recurring_value DECIMAL(15,4) NOT NULL DEFAULT 0`
   - índice `idx_pkg_user_plan_type`
 - `overrides.php` lista `User`; o `BaseController` oficial passa a usar `UserOR` nas requisições
@@ -197,11 +201,11 @@ FROM pkg_user WHERE id_group IN (3) GROUP BY plan_type;"
 # clientes ATIVOS que NÃO vão receber a recarga (sem plano ou recorrente 0)
 mariadb mbilling -t -e "
 SELECT username, firstname, plan_type, recurring_value FROM pkg_user
-WHERE id_group IN (3) AND active=1 AND (plan_type IS NULL OR recurring_value<=0);"
+WHERE id_group IN (3) AND active=1 AND (plan_type IS NULL OR (recurring_value<=0 AND plan_type<>'consumption'));"
 
 # valores inválidos (não deveria retornar nada)
 mariadb mbilling -e "SELECT id, username, plan_type FROM pkg_user
-WHERE plan_type IS NOT NULL AND plan_type NOT IN ('minutes','franchise','unlimited');"
+WHERE plan_type IS NOT NULL AND plan_type NOT IN ('minutes','franchise','unlimited','consumption');"
 ```
 
 Teste de permissão (no painel): entre com um login de **cliente** ou **revenda** e abra o próprio
