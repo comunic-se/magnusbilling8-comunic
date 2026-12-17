@@ -3,6 +3,19 @@
 Versões das customizações da Comunic sobre o MagnusBilling 8.
 Para as mudanças do MagnusBilling oficial, veja <https://github.com/magnussolution/magnusbilling>.
 
+## Dezembro de 2026 — preparação da virada (19–20/12)
+
+- Novo `comunic/rotinas-cron-mb8.sh`: levanta as 20 rotinas que o MagnusBilling oficial põe no
+  cron e as que ficam fora dele. `--validar` confere serviços, caminho da chamada (AGI), banco,
+  painel, sintaxe dos comandos, e-mail, customização e cron (só leitura); `--previa` mostra o
+  que as rotinas de cobrança e de e-mail fariam hoje; `--testar` e `--habilitar` (com backup do
+  cron). Rotinas que cobram ou enviam exigem `--confirmo`; `update.sh` nunca é ligada.
+- Nova pasta `comunic/servidor/` com os scripts aplicados à mão no MB8: `firewall-comunic.sh`
+  (chain `COMUNIC-IN` + ipset), `asterisk-portas-mb8.sh` e `sincronizar-mb7-mb8.sh` (v4).
+- Novo `comunic/docs/OPERACAO-2026-12.md`: firewall, Asterisk, sincronização MB7 → MB8 e a
+  automação da noite de 19/12, rotinas, arquivamento de CDR, decisões e pendências.
+- Produção atualizada para o MagnusBilling 8.0.0.25 (10/12).
+
 ## Ajustes de novembro de 2026
 
 - Novo `comunic/importar-novos.sh`: traz do MB7 **só** clientes, contas SIP e DIDs criados depois da

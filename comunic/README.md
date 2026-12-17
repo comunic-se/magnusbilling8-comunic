@@ -18,6 +18,7 @@ e depois importar o banco da produção atual (MB7 ou MB8).
 
 Regras do cálculo: [docs/PRODUCAO-recarga-recorrente.md](docs/PRODUCAO-recarga-recorrente.md).
 Como foi pensado, como funciona e como validar cada parte no servidor: [docs/GUIA-TECNICO.md](docs/GUIA-TECNICO.md).
+Firewall, sincronização MB7 → MB8, rotinas do MagnusBilling e pendências da virada de dezembro de 2026: [docs/OPERACAO-2026-12.md](docs/OPERACAO-2026-12.md).
 
 ## Arquivos
 
@@ -37,6 +38,8 @@ que não existem no pacote oficial, então a atualização oficial não os sobre
 | `protected/commands/ComunicAlertCommand.php` | envia os alertas técnicos por e-mail |
 | `custom/mb8-custom.js` | telas (carregado pelo `index.html` depois do `app.js` pré-compilado; **não recompila o Sencha**) |
 | `comunic/` | instalação, importação, aplicação, vigia, atualização com conferência e testes |
+| `comunic/rotinas-cron-mb8.sh` | valida o servidor e as rotinas do MagnusBilling; lista, testa e liga as rotinas do cron |
+| `comunic/servidor/` | scripts aplicados à mão no MB8 (firewall, portas do Asterisk, sincronização MB7 → MB8); ainda **não** são aplicados pelo `aplicar.sh` |
 
 Lista exata do que é copiado para o servidor: `comunic/MANIFEST`.
 

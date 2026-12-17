@@ -2,3 +2,7 @@
 *.sh text eol=lf
 comunic/** text eol=lf
 custom/*.js text eol=lf
+# binarios nunca convertidos (senao o PDF corrompe)
+*.pdf binary
+*.png binary
+*.gz binary
